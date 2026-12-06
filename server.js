@@ -6,12 +6,43 @@
  */
 const http = require('http');
 const https = require('https');
+const tls = require('tls');
 const fs = require('fs');
 const path = require('path');
 
 const PORT = process.env.PORT || 8000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const CACHE_TTL = 5 * 60 * 1000; // 5 分钟服务端缓存
+
+/**
+ * 额外信任的根证书：解决「本地加速工具 / 公司代理做 TLS 中间人」导致的
+ * UNABLE_TO_VERIFY_LEAF_SIGNATURE。
+ * 优先级：环境变量 GH_WIDGET_EXTRA_CA -> 项目内 certs/local-ca.pem
+ * 只做「追加信任」，不关闭证书校验。
+ */
+const EXTRA_CA_CANDIDATES = [
+  process.env.GH_WIDGET_EXTRA_CA,
+  path.join(__dirname, 'certs', 'local-ca.pem'),
+].filter(Boolean);
+
+function buildHttpsAgent() {
+  const files = EXTRA_CA_CANDIDATES.filter((f) => {
+    try { return fs.statSync(f).isFile(); } catch (e) { return false; }
+  });
+  if (files.length === 0) return null;
+  const ca = [...tls.rootCertificates];
+  for (const f of files) {
+    try {
+      ca.push(fs.readFileSync(f));
+      console.log('[ca] 追加信任根证书: ' + f);
+    } catch (e) {
+      console.warn('[ca] 读取失败，已跳过: ' + f + ' (' + e.message + ')');
+    }
+  }
+  return new https.Agent({ ca, keepAlive: true });
+}
+
+const HTTPS_AGENT = buildHttpsAgent();
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 
@@ -21,9 +52,20 @@ const cache = new Map(); // key -> {ts, data}
 
 function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
 
+function describeErr(e) {
+  if (!e) return 'unknown';
+  const code = e.code || '';
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/i.test(code)) {
+    return code + ' (证书校验失败：本机可能有加速工具/代理在做中间人；请把它的根证书导出到 certs/local-ca.pem，或设置 GH_WIDGET_EXTRA_CA)';
+  }
+  return (code ? code + ' ' : '') + (e.message || String(e));
+}
+
 function fetchText(url, headers = {}, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: { 'User-Agent': UA, 'Accept': 'text/html,application/json', 'Accept-Language': 'en-US,en;q=0.9', ...headers } }, (res) => {
+    const opts = { headers: { 'User-Agent': UA, 'Accept': 'text/html,application/json', 'Accept-Language': 'en-US,en;q=0.9', ...headers } };
+    if (HTTPS_AGENT) opts.agent = HTTPS_AGENT;
+    const req = https.get(url, opts, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         fetchText(res.headers.location, headers, timeoutMs).then(resolve, reject);
         res.resume();
@@ -113,11 +155,13 @@ async function fetchTrending(since, lang) {
 
   let repos = [];
   let source = 'trending';
+  const diag = []; // 记录每个数据源失败的真实原因，便于排查
   try {
     const res = await fetchTextRetry(url, { 'Accept': 'text/html,application/xhtml+xml' }, 30000, 2);
     if (res.status === 200) repos = parseTrending(res.body, since);
+    else diag.push('trending HTTP ' + res.status);
   } catch (e) {
-    // trending 抓取异常 → 走兜底
+    diag.push('trending ' + describeErr(e));
   }
 
   if (repos.length === 0) {
@@ -125,11 +169,16 @@ async function fetchTrending(since, lang) {
       repos = await fetchSearchFallback(since, lang);
       source = 'search-fallback';
     } catch (e) {
+      diag.push('search ' + describeErr(e));
       source = 'failed';
     }
   }
 
-  if (repos.length === 0) throw new Error('all sources failed');
+  if (repos.length === 0) {
+    const err = new Error('all sources failed: ' + diag.join(' | '));
+    err.reasons = diag;
+    throw err;
+  }
 
   const data = { source, since, lang: lang || '', fetchedAt: new Date().toISOString(), count: repos.length, repos };
   cache.set(key, { ts: Date.now(), data });
@@ -150,7 +199,7 @@ const server = http.createServer(async (req, res) => {
       const since = ['daily', 'weekly', 'monthly'].includes(u.searchParams.get('since')) ? u.searchParams.get('since') : 'daily';
       const lang = (u.searchParams.get('lang') || '').trim();
       try { return sendJson(res, 200, await fetchTrending(since, lang)); }
-      catch (e) { return sendJson(res, 502, { error: 'fetch_failed', message: String(e && e.message || e) }); }
+      catch (e) { return sendJson(res, 502, { error: 'fetch_failed', message: String(e && e.message || e), reasons: (e && e.reasons) || [] }); }
     }
     if (u.pathname === '/api/health') return sendJson(res, 200, { ok: true, ts: Date.now() });
 

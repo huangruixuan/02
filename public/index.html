@@ -233,7 +233,11 @@ async function load(){
     $('count').textContent = `共 ${data.count} 个 · ${({daily:'今日',weekly:'本周',monthly:'本月'})[state.since]}`;
     $('sub').textContent = '实时抓取 GitHub Trending';
   } catch (e) {
-    $('list').innerHTML = `<div class="status">抓取出错了 😵 ${esc(String(e.message||e))}<br/><span class="retry" onclick="load()">点我重试</span></div>`;
+    const msg = String(e.message || e);
+    const friendly = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(msg)
+      ? '本机加速工具/代理的证书没被信任<br/>在项目目录执行 <b>npm run export-ca</b> 后重启应用'
+      : esc(msg.slice(0, 160));
+    $('list').innerHTML = `<div class="status">抓取出错了 😵<br/>${friendly}<br/><span class="retry" onclick="load()">点我重试</span></div>`;
     $('updated').textContent = '更新失败';
     $('sub').textContent = '网络或 GitHub 限流，稍后重试';
   } finally {

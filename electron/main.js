@@ -11,6 +11,16 @@ const http = require('http');
 const net = require('net');
 const { fork } = require('child_process');
 
+// 证书：打包后 certs/ 不在 asar 内，允许用户把根证书放到 userData 目录
+// Windows: %APPDATA%\GitHub爆火榜\local-ca.pem
+try {
+  const fs = require('fs');
+  const userCa = path.join(app.getPath('userData'), 'local-ca.pem');
+  if (!process.env.GH_WIDGET_EXTRA_CA && fs.existsSync(userCa)) {
+    process.env.GH_WIDGET_EXTRA_CA = userCa;
+  }
+} catch (e) { /* userData 尚未就绪时忽略 */ }
+
 let win = null;
 let tray = null;
 let serverProc = null;

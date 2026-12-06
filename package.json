@@ -1,0 +1,43 @@
+{
+  "name": "github-trending-widget",
+  "version": "1.0.0",
+  "description": "GitHub 爆火榜 — 桌面挂件 (Electron)",
+  "main": "electron/main.js",
+  "author": "huangruixuan",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^31.3.1",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.hrx.ghtrendingwidget",
+    "productName": "GitHub爆火榜",
+    "asar": true,
+    "files": [
+      "electron/**/*",
+      "server.js",
+      "public/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": ["nsis"]
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.developer-tools"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Development"
+    }
+  }
+}

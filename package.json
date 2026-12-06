@@ -5,8 +5,28 @@
   "main": "electron/main.js",
   "author": "huangruixuan",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/huangruixuan/02.git"
+  },
+  "bugs": {
+    "url": "https://github.com/huangruixuan/02/issues"
+  },
+  "homepage": "https://github.com/huangruixuan/02#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "github",
+    "trending",
+    "electron",
+    "desktop-widget",
+    "pwa"
+  ],
   "scripts": {
     "start": "electron .",
+    "start:web": "node server.js",
+    "export-ca": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/export-local-ca.ps1",
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",

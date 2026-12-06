@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 语法与冒烟检查
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # --ignore-scripts 跳过 Electron 二进制下载（约 100MB），CI 只验证代码正确性
+      - name: 安装依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: 语法检查
+        run: |
+          node --check server.js
+          node --check electron/main.js
+          node --check electron/preload.js
+          node --check gen-icons.js
+
+      - name: JSON 校验
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('package.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('public/manifest.webmanifest','utf8'))"
+
+      # 不依赖外网：只验证后端能在随机端口起来并响应 /api/health
+      - name: 后端冒烟
+        run: |
+          PORT=8787 node server.js &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8787/api/health > /dev/null; then
+              echo "health check passed"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "health check failed"
+          exit 1

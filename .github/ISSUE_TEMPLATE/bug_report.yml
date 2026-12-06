@@ -1,0 +1,70 @@
+name: Bug 报告
+description: 出现了错误、崩溃或数据异常
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先看 README 里的「抓不到数据？先看证书」——大部分「没有数据」是本地代理或加速工具导致的，不是代码问题。
+
+  - type: input
+    id: env
+    attributes:
+      label: 运行环境
+      description: 操作系统 + Node 版本（`node -v`）
+      placeholder: Windows 11 / Node 20.20.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行模式
+      options:
+        - 桌面挂件（npm start）
+        - 网页版（npm run start:web）
+        - PWA（浏览器安装后）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: period
+    attributes:
+      label: 出问题的榜单维度
+      options:
+        - 今日
+        - 本周
+        - 本月
+        - 与维度无关
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. npm start
+        2. 切到「本周」
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 最好附一张截图
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错日志
+      description: 后端控制台输出，或开发者工具 Console 里的原文
+      render: shell
